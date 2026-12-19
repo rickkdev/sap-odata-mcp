@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createMcpHttp } from '../src/http.js';
 import { sandboxPath, sandboxWritePaths } from '../src/entities.js';
+import { createMcp } from '../src/mcp.js';
 import { createMockSap } from '../src/mock/server.js';
 import { createRuntime, type Runtime } from '../src/runtime.js';
 
@@ -113,6 +115,33 @@ writes: [draft, status]
     expect(records.at(-1).odataQuery).toContain(sandboxPath('stock_levels', 'v4'));
     expect(records.every((record) => record.actor === 'test-agent' &&
       record.approvalStatus === 'not_required' && Number.isInteger(record.latencyMs))).toBe(true);
+  });
+
+  it.each([false, true])('only exposes configured write tools (draft adapter: %s)', async (hasDraft) => {
+    const configured = createRuntime({
+      ...env, SAP_SANDBOX: undefined,
+      SAP_WRITE_DRAFT_PATH: hasDraft ? sandboxWritePaths.draft : undefined,
+      SAP_CSRF_PATH: hasDraft ? '/sandbox/csrf' : undefined,
+    });
+    const mcp = createMcp(configured);
+    const probe = new Client({ name: 'adapter-discovery-test', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    try {
+      await mcp.connect(serverTransport);
+      await probe.connect(clientTransport);
+      const { tools } = await probe.listTools();
+      expect(tools.map(({ name }) => name).filter((name) => name.startsWith('request_')))
+        .toEqual(hasDraft ? ['request_draft_order'] : []);
+      expect(tools.some(({ name }) => name === 'list_sales_orders')).toBe(true);
+      const unlisted = await probe.callTool({
+        name: 'request_order_status_update', arguments: { SalesOrder: '5000000010', status: 'blocked' },
+      });
+      expect(unlisted.isError).toBe(true);
+      expect(await configured.approvals.list()).toEqual([]);
+    } finally {
+      await probe.close();
+      await mcp.close();
+    }
   });
 
   it('restricts rows and selected fields, and audits escaped filtered reads without literals', async () => {

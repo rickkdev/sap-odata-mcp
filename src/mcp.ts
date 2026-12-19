@@ -48,14 +48,17 @@ class AuditUnavailable extends Error {}
 
 export function createMcp(runtime: Runtime) {
   const { actor, approvals, audit, policy, sap } = runtime;
+  const activeWrites = new Set(
+    policy.entities.sales_orders ? policy.writes.filter((kind) => sap.hasWriteAdapter(kind)) : [],
+  );
   const server = new Server({ name: 'sap-odata-mcp', version: '0.1.0' }, {
     capabilities: { tools: {} },
   });
   server.setRequestHandler(ListToolsRequestSchema, () => ({
     tools: tools.filter(({ name }) => {
       const entity = readTools.get(name);
-      return entity ? Boolean(policy.entities[entity]) : Boolean(policy.entities.sales_orders &&
-        policy.writes.includes(name === writeTools.draft ? 'draft' : 'status'));
+      return entity ? Boolean(policy.entities[entity]) :
+        activeWrites.has(name === writeTools.draft ? 'draft' : 'status');
     }),
   }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
@@ -83,6 +86,7 @@ export function createMcp(runtime: Runtime) {
         reply = result({ entity, rows: await sap.read(entity, query) });
       } else if (kind) {
         requireWrite(policy, kind);
+        if (!activeWrites.has(kind)) throw new Error('No SAP adapter configured for this write');
         const operation = operationInput.parse({ kind, payload: params.arguments ?? {} });
         event.redactedPayload = redactPayload(policy, 'sales_orders', operation.payload);
         const target = sap.writeTarget(kind);
