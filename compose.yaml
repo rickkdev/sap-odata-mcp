@@ -1,0 +1,32 @@
+services:
+  mcp:
+    image: sap-odata-mcp:local
+    build: .
+    depends_on:
+      mock:
+        condition: service_healthy
+    environment:
+      MCP_HTTP_HOST: 0.0.0.0
+      MCP_HTTP_TOKEN: ${MCP_HTTP_TOKEN:?Set MCP_HTTP_TOKEN to a random token of at least 24 characters}
+      SAP_BASE_URL: http://mock:3001
+      SAP_SANDBOX: '1'
+      MCP_ACTOR: sandbox-agent
+    ports:
+      - '127.0.0.1:3000:3000'
+    volumes:
+      - mcp-data:/app/var
+  mock:
+    image: sap-odata-mcp:local
+    pull_policy: never
+    command: ['node', 'dist/mock/main.js']
+    environment:
+      MOCK_HOST: 0.0.0.0
+    ports:
+      - '127.0.0.1:3001:3001'
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3001/healthz').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+volumes:
+  mcp-data:
