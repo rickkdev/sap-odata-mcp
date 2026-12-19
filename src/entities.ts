@@ -31,6 +31,16 @@ export type Entity = keyof typeof entities;
 export const entityNames = Object.keys(entities) as Entity[];
 export type Row = Record<string, unknown>;
 
+const decimalFields: Partial<Record<Entity, readonly string[]>> = {
+  sales_orders: ['TotalNetAmount'],
+  invoices: ['InvoiceGrossAmount'],
+  stock_levels: ['MatlWrhsStkQtyInMatlBaseUnit'],
+};
+
+export function isDecimalField(entity: Entity, field: string) {
+  return decimalFields[entity]?.includes(field) ?? false;
+}
+
 export function sandboxPath(entity: Entity, version: 'v2' | 'v4') {
   const prefix = version === 'v2' ? '/sap/opu/odata/sap/' : '/odata/v4/';
   return prefix + entities[entity].service;

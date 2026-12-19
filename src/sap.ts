@@ -25,12 +25,12 @@ export class SapClient {
     return response;
   }
 
-  readPath(entity: Entity) {
-    return this.config.reads[entity].path;
+  readRoute(entity: Entity) {
+    return this.config.reads[entity];
   }
 
   async read(entity: Entity, query: ReturnType<typeof buildQuery>): Promise<Row[]> {
-    const route = this.config.reads[entity];
+    const route = this.readRoute(entity);
     const params = query.params.toString().replaceAll('+', '%20');
     const response = await this.request(`${route.path}?${params}`);
     const body = await response.json().catch(() => null) as

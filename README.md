@@ -109,7 +109,7 @@ The sandbox serves each collection with v2 and v4 response envelopes. Try asking
 }
 ```
 
-The optional arguments map to `$top`, `$skip`, `$select`, `$orderby`, and `$filter`. Filters support AND-combined comparisons (`eq`, `ne`, `gt`, `ge`, `lt`, `le`); use the EDM field's literal type. Raw query text, navigation/expansion, and upstream next links are not supported. Supply `skip` to request another page when the SAP service supports offset paging. Fixtures are fictional German manufacturing customers and suppliers, with linked sales, purchasing, invoice and inventory records.
+The optional arguments map to `$top`, `$skip`, `$select`, `$orderby`, and `$filter`. Filters support AND-combined comparisons (`eq`, `ne`, `gt`, `ge`, `lt`, `le`); use the EDM field's literal type. For decimal fields, use a number or decimal string (such as `"1234.50"` to preserve precision); the server adds the `M` suffix for v2 only. Raw query text, navigation/expansion, and upstream next links are not supported. Supply `skip` to request another page when the SAP service supports offset paging. Fixtures are fictional German manufacturing customers and suppliers, with linked sales, purchasing, invoice and inventory records.
 
 To request a draft, call `request_draft_order` with:
 

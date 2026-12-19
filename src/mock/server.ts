@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { entities, entityNames, sandboxPath, sandboxWritePaths } from '../entities.js';
+import { entityNames, sandboxPath, sandboxWritePaths } from '../entities.js';
 import { draftInput, statusInput } from '../inputs.js';
 import { fixtures } from './fixtures.js';
 import { applyQuery } from './query.js';
@@ -87,7 +87,7 @@ export function createMockSap() {
         const entity = entityNames.find((key) => sandboxPath(key, version) === pathname);
         if (!entity) continue;
         try {
-          const rows = applyQuery(data[entity], url.searchParams, entities[entity].fields);
+          const rows = applyQuery(data[entity], url.searchParams, entity, version);
           response.setHeader(version === 'v2' ? 'DataServiceVersion' : 'OData-Version',
             version === 'v2' ? '2.0' : '4.0');
           json(response, 200, version === 'v2' ? { d: { results: rows } } : { value: rows });

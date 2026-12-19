@@ -1,4 +1,5 @@
-import type { Row } from '../entities.js';
+import type { Version } from '../config.js';
+import { entities, isDecimalField, type Entity, type Row } from '../entities.js';
 
 type Scalar = string | number | boolean;
 type Predicate = (row: Row) => boolean;
@@ -14,9 +15,9 @@ function compare(actual: unknown, expected: Scalar): number | undefined {
   return actual === expected ? 0 : (actual as Scalar) < expected ? -1 : 1;
 }
 
-function parseFilter(raw: string, fields: ReadonlySet<string>): Predicate[] {
+function parseFilter(raw: string, fields: ReadonlySet<string>, entity: Entity, version: Version): Predicate[] {
   const predicates: Predicate[] = [];
-  const clause = /([A-Za-z][A-Za-z0-9]*) (eq|ne|gt|ge|lt|le) ('(?:[^']|'')*'|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|true|false)(?: (and) |$)/iy;
+  const clause = /([A-Za-z][A-Za-z0-9]*) (eq|ne|gt|ge|lt|le) ('(?:[^']|'')*'|-?\d+(?:\.\d+)?(?:(?:e[+-]?\d+)|M)?|true|false)(?: (and) |$)/iy;
   let offset = 0;
   while (offset < raw.length) {
     clause.lastIndex = offset;
@@ -25,8 +26,12 @@ function parseFilter(raw: string, fields: ReadonlySet<string>): Predicate[] {
       throw new Error('Invalid or unsupported filter');
     }
     const [, field, op, literal] = match as unknown as [string, string, string, string];
+    const suffixed = /m$/i.test(literal);
+    if (suffixed && (version !== 'v2' || !isDecimalField(entity, field))) {
+      throw new Error('Unexpected decimal suffix');
+    }
     const expected = literal.startsWith("'") ? literal.slice(1, -1).replaceAll("''", "'") :
-      literal === 'true' ? true : literal === 'false' ? false : Number(literal);
+      literal === 'true' ? true : literal === 'false' ? false : Number(suffixed ? literal.slice(0, -1) : literal);
     predicates.push((row) => {
       const delta = compare(row[field], expected);
       if (delta === undefined) return false;
@@ -52,12 +57,12 @@ function nonnegative(raw: string | null, fallback: number) {
   return Number(raw);
 }
 
-export function applyQuery(rows: Row[], params: URLSearchParams, allowed: readonly string[]): Row[] {
-  const fields = new Set(allowed);
+export function applyQuery(rows: Row[], params: URLSearchParams, entity: Entity, version: Version): Row[] {
+  const fields = new Set<string>(entities[entity].fields);
   const selected = params.get('$select')?.split(',');
   if (selected?.some((field) => !fields.has(field))) throw new Error('Invalid selected field');
   const filter = params.get('$filter');
-  const predicates = filter === null ? [] : parseFilter(filter, fields);
+  const predicates = filter === null ? [] : parseFilter(filter, fields, entity, version);
   const orderBy = params.get('$orderby')?.split(',').map((value) => {
     const match = /^([A-Za-z][A-Za-z0-9]*)(?: (asc|desc))?$/.exec(value.trim());
     if (!match || !fields.has(match[1]!)) throw new Error('Invalid sort field');
@@ -70,7 +75,7 @@ export function applyQuery(rows: Row[], params: URLSearchParams, allowed: readon
     for (const { field, direction } of orderBy) {
       const av = a[field];
       const bv = b[field];
-      const numeric = ['TotalNetAmount', 'InvoiceGrossAmount', 'MatlWrhsStkQtyInMatlBaseUnit'].includes(field);
+      const numeric = isDecimalField(entity, field);
       const delta = numeric ? Number(av) - Number(bv) : String(av ?? '').localeCompare(String(bv ?? ''), 'de');
       if (delta) return delta * direction;
     }

@@ -143,6 +143,19 @@ writes: [draft, status]
     expect(JSON.stringify(records)).not.toContain('Neills');
   });
 
+  it('filters mock invoice amounts in v2 and stock quantities in v4', async () => {
+    const invoices = await client.callTool({
+      name: 'list_invoices',
+      arguments: { select: ['SupplierInvoice'], filters: [{ field: 'InvoiceGrossAmount', op: 'eq', value: '5426.40' }] },
+    });
+    expect(invoices.structuredContent).toEqual({ entity: 'invoices', rows: [{ SupplierInvoice: '5100000001' }] });
+    const stock = await client.callTool({
+      name: 'list_stock_levels',
+      arguments: { select: ['Material'], filters: [{ field: 'MatlWrhsStkQtyInMatlBaseUnit', op: 'gt', value: 1000 }] },
+    });
+    expect(stock.structuredContent).toEqual({ entity: 'stock_levels', rows: [{ Material: 'LAGER-6205' }] });
+  });
+
   it('audits argument violations, forbidden selectors, and unknown tool calls without logging input', async () => {
     for (const params of [
       { name: 'list_business_partners', arguments: { select: ['SearchTerm1'] } },

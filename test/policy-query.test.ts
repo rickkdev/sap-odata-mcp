@@ -36,8 +36,8 @@ describe('policy and OData query', () => {
   });
 
   it('caps the top and projects only visible fields', () => {
-    const defaultQuery = buildQuery(policy, 'sales_orders', {});
-    const explicit = buildQuery(policy, 'sales_orders', { top: 200, select: ['SalesOrder'], skip: 1 });
+    const defaultQuery = buildQuery(policy, 'sales_orders', {}, 'v2');
+    const explicit = buildQuery(policy, 'sales_orders', { top: 200, select: ['SalesOrder'], skip: 1 }, 'v2');
     expect(defaultQuery.top).toBe(2);
     expect(defaultQuery.fields).not.toContain('PurchaseOrderByCustomer');
     expect(Object.fromEntries(explicit.params)).toEqual({ $top: '2', $select: 'SalesOrder', $skip: '1' });
@@ -50,16 +50,34 @@ describe('policy and OData query', () => {
       { filters: [{ field: 'PurchaseOrderByCustomer', op: 'eq', value: 'SECRET' }] },
       { orderBy: { field: 'PurchaseOrderByCustomer' } },
     ]) {
-      expect(() => buildQuery(policy, 'sales_orders', readInput.parse(args))).toThrow('Field denied');
+      expect(() => buildQuery(policy, 'sales_orders', readInput.parse(args), 'v2')).toThrow('Field denied');
     }
   });
 
   it('escapes OData strings and masks all filter literals in audit queries', () => {
     const query = buildQuery(policy, 'sales_orders', readInput.parse({
       filters: [{ field: 'SoldToParty', op: 'eq', value: "O'Neills" }],
-    }));
+    }), 'v2');
     expect(query.params.get('$filter')).toBe("SoldToParty eq 'O''Neills'");
     expect(query.auditParams.get('$filter')).toBe('SoldToParty eq [REDACTED]');
+  });
+
+  it.each([
+    ['v2', '1234.50M'],
+    ['v4', '1234.50'],
+  ] as const)('formats decimal filters in %s without exposing the amount to audit', (version, amount) => {
+    const input = readInput.parse({ filters: [
+      { field: 'TotalNetAmount', op: 'ge', value: '1234.50' },
+      { field: 'SoldToParty', op: 'eq', value: '1000001' },
+    ] });
+    const query = buildQuery(policy, 'sales_orders', input, version);
+    expect(query.params.get('$filter')).toBe(`TotalNetAmount ge ${amount} and SoldToParty eq '1000001'`);
+    expect(query.auditParams.get('$filter')).toBe('TotalNetAmount ge [REDACTED] and SoldToParty eq [REDACTED]');
+  });
+
+  it('formats small decimal numbers without an exponent', () => {
+    const input = readInput.parse({ filters: [{ field: 'TotalNetAmount', op: 'gt', value: 1e-7 }] });
+    expect(buildQuery(policy, 'sales_orders', input, 'v2').params.get('$filter')).toBe('TotalNetAmount gt 0.0000001M');
   });
 
   it('redacts policy fields recursively without modifying the submitted body', () => {

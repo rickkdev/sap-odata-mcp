@@ -77,8 +77,9 @@ export function createMcp(runtime: Runtime) {
     try {
       if (entity) {
         const input = readInput.parse(params.arguments ?? {});
-        const query = buildQuery(policy, entity, input);
-        event.odataQuery = `${sap.readPath(entity)}?${query.auditParams}`;
+        const { path, version } = sap.readRoute(entity);
+        const query = buildQuery(policy, entity, input, version);
+        event.odataQuery = `${path}?${query.auditParams}`;
         reply = result({ entity, rows: await sap.read(entity, query) });
       } else if (kind) {
         requireWrite(policy, kind);
