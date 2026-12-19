@@ -1,0 +1,19 @@
+# Entity rules are deny-by-default. maxRows is both the default and a hard cap.
+entities:
+  business_partners:
+    maxRows: 25
+    redactFields: [SearchTerm1, AuthorizationGroup]
+  sales_orders:
+    maxRows: 50
+    redactFields: [PurchaseOrderByCustomer]
+  purchase_orders:
+    maxRows: 50
+    redactFields: []
+  invoices:
+    maxRows: 25
+    redactFields: [InvoicingParty]
+  stock_levels:
+    maxRows: 50
+    redactFields: []
+# Guarded writes also require the sales_orders entity and a configured adapter.
+writes: [draft, status]
